@@ -25,6 +25,9 @@ export const isAuth = async (
 ): Promise<void> => {
   try {
 
+    console.log("Cookies:", req.cookies);
+    console.log("Access token:", req.cookies?.access_token);
+
     const token = req.cookies?.access_token;
 
     if (!token) {
@@ -45,15 +48,20 @@ export const isAuth = async (
       return;
     }
 
+    console.log(
+      "Decoded JWT:",
+      JSON.stringify(decodedValue, null, 2)
+    );
+
     const payload = decodedValue as JwtPayload & {
       user?: unknown;
-      sessionID?: unknown;
+      sessionId?: unknown;
       tokenType?: unknown;
     }
 
     if(
       payload.tokenType !== "access" ||
-      typeof payload.sessionID !== "string"
+      typeof payload.sessionId !== "string"
     ){
       res.status(401).json({
         message: "Invalid access token",
@@ -61,7 +69,7 @@ export const isAuth = async (
       return;
     }
 
-    const session = await Session.findById(payload.sessionID);
+    const session = await Session.findById(payload.sessionId);
 
     if(
       !session ||

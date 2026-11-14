@@ -5,8 +5,8 @@ import { publishToQueue } from "../config/rabbitmq.js";
 import {User} from "../model/User.js";
 import { generateToken } from "../config/generateToken.js";
 import type { AuthenticatedRequest } from "../middleware/isAuth.js";
-import { registerUserSchema } from "../validators/user.js";
-import { createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
+import { loginUserSchema, registerUserSchema } from "../validators/user.js";
+import { comparePassword, createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
 import { Session } from "../model/session.js";
 
 export const registerUser = TryCatch(async(req: Request, res: Response) => {
@@ -39,7 +39,7 @@ export const registerUser = TryCatch(async(req: Request, res: Response) => {
     email,
     mobileNumber,
     passwordHash,
-    emailVerified: false,
+    emailVerified: true,
     ...(registrationIp ? { registrationIp } : {}),
   })
 
@@ -51,7 +51,7 @@ export const registerUser = TryCatch(async(req: Request, res: Response) => {
 });
 
   const accessToken = createAccessToken({
-    id: user._id.toString(),
+    _id: user._id.toString(),
     name: user.name,
     email: user.email,
     isEmailValid: user.emailVerified,
@@ -144,7 +144,7 @@ export const refreshAccessToken = TryCatch(async (req: Request, res: Response) =
   }
 
   const newAccessToken = createAccessToken({
-    id: user._id.toString(),
+    _id: user._id.toString(),
     name: user.name,
     email: user.email,
     isEmailValid: user.emailVerified,
@@ -197,41 +197,33 @@ export const refreshAccessToken = TryCatch(async (req: Request, res: Response) =
     });
 });
 
+
 export const logoutUser = TryCatch(
   async (req: Request, res: Response) => {
     const token = req.cookies?.refresh_token;
 
-    if (!token) {
-      res.status(200).json({ message: "Logged out successfully" });
-      return;
+    if (token) {
+      try {
+        const decoded = verifyRefreshToken(token);
+
+        await Session.updateOne(
+          { _id: decoded.sessionId },
+          { $set: { revoked: true, refreshTokenHash: null } }
+        );
+      } catch {
+        // Invalid token: still continue with logout.
+      }
     }
 
-    try {
-      const decoded = verifyRefreshToken(token);
-
-      await Session.updateOne(
-        { _id: decoded.sessionId },
-        { $set: { revoked: true, refreshTokenHash: null } }
-      );
-    } catch {
-      res.status(400).json({
-        message: "Some Error Occurred",
-      })
-    }
-
-    res.clearCookie("access_token", {
+    const cookieOptions = {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "lax" as const,
       path: "/",
-    });
+    };
 
-    res.clearCookie("refresh_token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-    });
+    res.clearCookie("access_token", cookieOptions);
+    res.clearCookie("refresh_token", cookieOptions);
 
     res.status(200).json({
       message: "Logged out successfully",
@@ -239,41 +231,123 @@ export const logoutUser = TryCatch(
   }
 );
 
-export const loginUser = TryCatch(async(req : Request, res :        Response) => {
-    const {email} = req.body;
-    const rateLimitKey = `otp:ratelimit:${email}`;
-    const rateLimit = await redisClient.get(rateLimitKey);
 
-    if(rateLimit){
-      res.status(429).json({
-        message: "Too many requests. Please wait before requesting new otp",
+export const loginUser = TryCatch(
+  async (req: Request, res: Response) => {
+
+    // 1. Validate request body
+    const { data, error } = loginUserSchema.safeParse(req.body);
+
+    if (error) {
+      res.status(400).json({
+        message: error.issues[0]?.message ?? "Invalid input",
       });
       return;
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const { email, password } = data;
 
-    const otpKey = `otp:${email}`;
-    await redisClient.set(otpKey, otp, {
-      EX: 300,
+    // 2. Find user and explicitly retrieve passwordHash
+    const user = await User.findOne({ email }).select("+passwordHash");
+
+    if (!user || !user.passwordHash) {
+      res.status(401).json({
+        message: "Invalid email or password",
+      });
+      return;
+    }
+
+    // 3. Compare password
+    const isPasswordValid = await comparePassword(
+      password,
+      user.passwordHash
+    );
+
+    if (!isPasswordValid) {
+      res.status(401).json({
+        message: "Invalid email or password",
+      });
+      return;
+    }
+
+    // 4. Check email verification
+    if (!user.emailVerified) {
+      res.status(403).json({
+        message: "Please verify your email before logging in",
+      });
+      return;
+    }
+
+    // 5. Capture login metadata
+    const loginIp = req.ip;
+    const userAgent = req.headers["user-agent"];
+
+    // 6. Create a new session for this device
+    const session = await createSession(
+      user._id.toString(),
+      {
+        ...(loginIp !== undefined && { ip: loginIp }),
+        ...(userAgent !== undefined && { userAgent }),
+      }
+    );
+
+    // 7. Generate access token
+    const accessToken = createAccessToken({
+      _id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      isEmailValid: user.emailVerified,
+      sessionId: session._id.toString(),
     });
 
-    await redisClient.set(rateLimitKey, "true", {
-      EX: 60,
-    });
+    // 8. Generate refresh token
+    const refreshToken = createRefreshToken(
+      session._id.toString()
+    );
 
-    const message = {
-      to: email,
-      subject: "Your otp code",
-      body: `Your otp is ${otp}. It is valid for 5 minutes`,
+    // 9. Store only the hashed refresh token
+    session.refreshTokenHash = hashtoken(refreshToken);
+    await session.save();
+
+    // 10. Update last login IP
+    if (loginIp) {
+      user.lastLoginIp = loginIp;
+      await user.save();
+    }
+
+    // 11. Configure cookies
+    const cookieConfig = {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax" as const,
+      path: "/",
     };
 
-    await publishToQueue("send-otp", message);
-
-    res.status(200).json({
-      message: "OTP sent to your mail",
+    // 12. Set access token cookie
+    res.cookie("access_token", accessToken, {
+      ...cookieConfig,
+      maxAge: 15 * 60 * 1000,
     });
-});
+
+    // 13. Set refresh token cookie
+    res.cookie("refresh_token", refreshToken, {
+      ...cookieConfig,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    // 14. Send response
+    res.status(200).json({
+      message: "Login successful",
+      user: {
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        emailVerified: user.emailVerified,
+      },
+    });
+  }
+);
+
 
 export const verifyUser = TryCatch(async(req, res) => {
   const {email, otp: enteredOtp} = req.body;

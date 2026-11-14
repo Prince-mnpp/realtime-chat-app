@@ -18,7 +18,7 @@ if(!REFRESH_TOKEN_SECRET || REFRESH_TOKEN_SECRET.length < 6){
 }
 
 interface AccessTokenPayload {
-  id: string;
+  _id: string;
   name: string;
   email: string;
   isEmailValid: boolean;
@@ -30,7 +30,7 @@ export const createAccessToken = (
 ): string => {
   return jwt.sign({
     user: {
-      id: payload.id,
+      _id: payload._id,
       name: payload.name,
       email: payload.email,
       isEmailValid: payload.isEmailValid,
@@ -103,7 +103,7 @@ export const verifyRefreshToken = (token: string) => {
     tokenType?: unknown,
   }
 
-  if(!decoded || !payload.sessionId || payload.sessionId !== "string"){
+  if(!decoded || !payload.sessionId || typeof payload.sessionId !== "string"){
     throw new Error("invalid refresh token");
   }
 

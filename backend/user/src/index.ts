@@ -6,6 +6,7 @@ import { connectRabbitMQ } from "./config/rabbitmq.js";
 import UserRouter from "./routes/user.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import { verifyOrigin } from "./middleware/verifyOrigin.js";
 
 
 dotenv.config();
@@ -44,6 +45,7 @@ const app = express();
 
 app.use(cookieParser());
 app.use(express.json());
+app.use(verifyOrigin);
 
 app.use(cors());
 
