@@ -25,7 +25,7 @@ export const verifyOrigin = (req: Request, res: Response, next: NextFunction): v
 
   if(!origin || origin !== allowedOrigin){
     res.status(403).json({
-      message: "Reques origin is not allowed",
+      message: "Request origin is not allowed",
     })
     return;
   }

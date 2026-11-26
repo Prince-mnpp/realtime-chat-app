@@ -60,3 +60,7 @@ export const verifyEmailSchema = z.object({
     .email({ message: "Please enter a valid email" })
     .transform((email) => email.toLowerCase()),
 });
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email({ message: "Please enter a valid email"}).max(100, {message: "email must be smaller than 100 characters"}),
+})

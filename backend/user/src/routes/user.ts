@@ -1,5 +1,5 @@
 import express from "express";
-import { getAllUsers, getAUser, loginUser, logoutUser, myProfile, refreshAccessToken, registerUser, updateName, verifyUser } from "../controllers/User.js";
+import { forgotPassword, getAllUsers, getAUser, loginUser, logoutUser, myProfile, refreshAccessToken, registerUser, updateName, verifyUser } from "../controllers/User.js";
 import { isAuth } from "../middleware/isAuth.js";
 
 const router = express.Router();
@@ -21,5 +21,7 @@ router.post("/update/user", isAuth, updateName);
 router.get("/user/all", isAuth, getAllUsers);
 
 router.get("/user/:id", getAUser);
+
+router.post("/forgot-password", forgotPassword);
 
 export default router;

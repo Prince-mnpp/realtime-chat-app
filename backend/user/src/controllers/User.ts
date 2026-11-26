@@ -5,13 +5,14 @@ import { publishToQueue } from "../config/rabbitmq.js";
 import {User} from "../model/User.js";
 import { generateToken } from "../config/generateToken.js";
 import type { AuthenticatedRequest } from "../middleware/isAuth.js";
-import { loginUserSchema, registerUserSchema } from "../validators/user.js";
+import { forgotPasswordSchema, loginUserSchema, registerUserSchema } from "../validators/user.js";
 import { comparePassword, createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
 import { Session } from "../model/session.js";
+import { randomBytes, createHash } from "crypto";
 
 export const registerUser = TryCatch(async(req: Request, res: Response) => {
   const { data, error } = registerUserSchema.safeParse(req.body);
-
+0
   if (error) {
     res.status(400).json({
       message: error.issues[0]?.message ?? "Invalid input",
@@ -441,3 +442,73 @@ export const getAUser = TryCatch(async(req, res) => {
 
   res.json(user);
 })
+
+export const forgotPassword = TryCatch(async(req: Request, res: Response) => {
+  const {data, error} = forgotPasswordSchema.safeParse(req.body);
+
+  if(error){
+    res.status(400).json({
+      message: error.issues[0]?.message?? "Invalid email",
+    })
+    return;
+  }
+
+  const {email} = data;
+
+  const user = await User.findOne({email}).select("+passwordResetTokenHash").select("+passwordResetExpires");
+
+  const response = "No account exists with this mail id";
+
+  if(!user){
+    res.status(200).json({
+      message: response,
+    })
+    return;
+  }
+
+  const resetToken = randomBytes(32).toString("hex");
+
+  const resetTokenHash = createHash("sha256").update(resetToken).digest("hex");
+
+  const resetTokenExpires = new Date(Date.now() + 15 * 60 * 1000);
+
+  user.passwordResetTokenHash = resetTokenHash;
+  user.passwordResetExpires = resetTokenExpires;
+
+  await user.save();
+
+  // password reset link
+
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if(!frontendUrl){
+    throw new Error("FRONTEND_URL is not configured");
+  }
+
+  const resetLink = new URL(
+    "/reset-password",
+    frontendUrl
+  );
+
+  resetLink.searchParams.set("token", resetToken);
+
+  const message = {
+    to : user.email,
+    subject: "Reset Your Password",
+    body: `You requested a password reset.
+
+          Click the link below to reset your password:
+
+          ${resetLink.toString()}
+
+          This link expires in 15 minutes.
+
+          If you did not request this, please ignore this email.`,
+  };
+
+  await publishToQueue("send-otp", message);
+
+  res.status(200).json({
+    message: "link to reset your password has been sent to your email",
+  });
+});
