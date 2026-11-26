@@ -1,10 +1,13 @@
+
+"use client";
+
 import Loading from "@/components/Loading";
 import { user_service } from "@/context/AppContext";
 import axios from "axios";
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-export const ResetPasswordPage = () => {
+export default function ResetPasswordPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -16,13 +19,13 @@ export const ResetPasswordPage = () => {
   const [loading, setLoading] = useState(false);
 
   const handleResetPassword = async () => {
-    if(!token){
+    if (!token) {
       setMessage("Invalid reset link");
       return;
     }
 
-    if(password !== confirmPassword){
-      setMessage("Passwords do not match..");
+    if (password !== confirmPassword) {
+      setMessage("Passwords do not match");
       return;
     }
 
@@ -30,10 +33,13 @@ export const ResetPasswordPage = () => {
       setLoading(true);
       setMessage("");
 
-      const {data} = await axios.post(`${user_service}/api/v1/reset-password`, {
-        token,
-        newPassword: password,
-      });
+      const { data } = await axios.post(
+        `${user_service}/api/v1/reset-password`,
+        {
+          token,
+          newPassword: password,
+        }
+      );
 
       setMessage(data.message);
 
@@ -41,21 +47,21 @@ export const ResetPasswordPage = () => {
         router.push("/login");
       }, 2000);
 
-      setLoading(false);
-
     } catch (error) {
-      if(axios.isAxiosError(error)){
+      if (axios.isAxiosError(error)) {
         setMessage(
           error.response?.data?.message || "Password reset failed"
         );
       } else {
         setMessage("Something went wrong");
       }
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
-  if(loading){
-    <Loading />
+  if (loading) {
+    return <Loading />;
   }
 
   return (
@@ -64,13 +70,14 @@ export const ResetPasswordPage = () => {
 
       {!token && <p>Invalid or missing reset token</p>}
 
-      <input type="password"
-        placeholder="Enter new Password"
+      <input
+        type="password"
+        placeholder="Enter new password"
         value={password}
-        onChange={(e) => setPassword(e.target.value)} 
+        onChange={(e) => setPassword(e.target.value)}
       />
 
-       <input
+      <input
         type="password"
         placeholder="Confirm new password"
         value={confirmPassword}
@@ -79,13 +86,12 @@ export const ResetPasswordPage = () => {
 
       <button
         onClick={handleResetPassword}
-        disabled={loading || !token}
+        disabled={!token}
       >
-        {loading ? "Resetting..." : "Reset Password"}
+        Reset Password
       </button>
 
       {message && <p>{message}</p>}
-  
     </div>
-  )
+  );
 }

@@ -3,6 +3,7 @@ import { Session } from "../model/session.js";
 import dotenv from "dotenv";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import {createHash} from "crypto";
+import { redisClient } from "../index.js";
 
 dotenv.config();
 
@@ -111,4 +112,24 @@ export const verifyRefreshToken = (token: string) => {
     sessionId: payload.sessionId,
     tokenType: "refresh",
   }
+};
+
+interface RateLimitOptions {
+  key: string,
+  limit: number,
+  windowSeconds: number,
+};
+
+export const checkRateLimit = async({
+  key,
+  limit,
+  windowSeconds,
+}: RateLimitOptions): Promise<boolean> => {
+  const currentCount = await redisClient.incr(key);
+
+  if(currentCount === 1){
+    await redisClient.expire(key, windowSeconds);
+  }
+
+  return currentCount <= limit;
 }

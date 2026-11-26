@@ -6,7 +6,7 @@ import {User} from "../model/User.js";
 import { generateToken } from "../config/generateToken.js";
 import type { AuthenticatedRequest } from "../middleware/isAuth.js";
 import { forgotPasswordSchema, loginUserSchema, registerUserSchema, resetPasswordSchema } from "../validators/user.js";
-import { comparePassword, createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
+import { checkRateLimit, comparePassword, createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
 import { Session } from "../model/session.js";
 import { randomBytes, createHash } from "crypto";
 
@@ -248,6 +248,35 @@ export const loginUser = TryCatch(
 
     const { email, password } = data;
 
+    const normalizedEmail = email.toLowerCase().trim();
+
+const emailKey = createHash("sha256")
+  .update(normalizedEmail)
+  .digest("hex");
+
+const ip = req.ip || "unknown";
+
+const [ipAllowed, emailAllowed] = await Promise.all([
+  checkRateLimit({
+    key: `login:ip:${ip}`,
+    limit: 10,
+    windowSeconds: 900,
+  }),
+
+  checkRateLimit({
+    key: `login:email:${emailKey}`,
+    limit: 5,
+    windowSeconds: 900,
+  }),
+]);
+
+if (!ipAllowed || !emailAllowed) {
+  res.status(429).json({
+    message: "Too many login attempts. Please try again later.",
+  });
+  return;
+}
+
     // 2. Find user and explicitly retrieve passwordHash
     const user = await User.findOne({ email }).select("+passwordHash");
 
@@ -454,6 +483,33 @@ export const forgotPassword = TryCatch(async(req: Request, res: Response) => {
   }
 
   const {email} = data;
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  const emailKey = createHash("sha256").update(normalizedEmail).digest("hex");
+
+  const ip = req.ip || "unknown";
+
+  const [ipAllowed, emailAllowed] = await Promise.all([
+    checkRateLimit({
+      key: `forgot-password:ip:${ip}`,
+      limit: 10,
+      windowSeconds: 900,
+    }),
+
+    checkRateLimit({
+      key: `forgot-password:email:${emailKey}`,
+      limit: 3,
+      windowSeconds: 900,
+    })
+  ]);
+
+  if(!ipAllowed || !emailAllowed){
+    res.status(429).json({
+      message:  "Too many requests. Please try again later",
+    });
+    return;
+  }
 
   const user = await User.findOne({email}).select("+passwordResetTokenHash").select("+passwordResetExpires");
 
