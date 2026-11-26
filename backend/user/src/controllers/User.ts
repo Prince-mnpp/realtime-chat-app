@@ -5,7 +5,7 @@ import { publishToQueue } from "../config/rabbitmq.js";
 import {User} from "../model/User.js";
 import { generateToken } from "../config/generateToken.js";
 import type { AuthenticatedRequest } from "../middleware/isAuth.js";
-import { forgotPasswordSchema, loginUserSchema, registerUserSchema } from "../validators/user.js";
+import { forgotPasswordSchema, loginUserSchema, registerUserSchema, resetPasswordSchema } from "../validators/user.js";
 import { comparePassword, createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
 import { Session } from "../model/session.js";
 import { randomBytes, createHash } from "crypto";
@@ -510,5 +510,67 @@ export const forgotPassword = TryCatch(async(req: Request, res: Response) => {
 
   res.status(200).json({
     message: "link to reset your password has been sent to your email",
+  });
+});
+
+export const resetPassword = TryCatch(async(req: Request, res: Response) => {
+  const {data, error} = resetPasswordSchema.safeParse(req.body);
+
+  if(error){
+    res.status(400).json({
+      message: error.issues[0]?.message ?? "Invalid input",
+    });
+    return;
+  }
+
+  const {token, newPassword} = data;
+
+  const resetTokenHash = createHash("sha256").update(token).digest("hex");
+
+  const user = await User.findOne({
+    passwordResetTokenHash: resetTokenHash,
+    passwordResetExpires: {$gt : new Date()},
+  }).select("+passwordResetTokenHash +passwordResetExpires");
+
+  if(!user){
+    res.status(400).json({
+      message: "Invalid or expired password reset token"
+    });
+    return;
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+
+  user.passwordHash = passwordHash;
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetExpires = undefined;
+
+  await user.save();
+
+  await Session.updateMany(
+    {
+      userId: user._id,
+      revoked: false,
+    },
+    {
+      $set:{
+        revoked: true,
+        refreshTokenHash: null,
+      }
+    }
+  );
+
+  const cookieConfig = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+  }
+
+  res.clearCookie("access_token", cookieConfig);
+  res.clearCookie("refresh_token", cookieConfig);
+
+  res.status(200).json({
+    message: "Password reset successfully. Please login again",
   });
 });

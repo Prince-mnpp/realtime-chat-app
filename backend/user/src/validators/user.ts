@@ -64,3 +64,8 @@ export const verifyEmailSchema = z.object({
 export const forgotPasswordSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email"}).max(100, {message: "email must be smaller than 100 characters"}),
 })
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  newPassword: z.string().min(6, {message : "password is too short. It must be atleast of 6 charcters"}).max(100, {message: "password should not be more than 100 charcters"}),
+});

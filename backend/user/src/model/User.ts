@@ -9,8 +9,8 @@ export interface IUser extends Document {
   emailVerified: boolean;
   registrationIp?: string;
   lastLoginIp?: string;
-  passwordResetTokenHash?: string;
-  passwordResetExpires?: Date;
+  passwordResetTokenHash?: string | undefined;
+  passwordResetExpires?: Date | undefined;
 }
 
 const schema: Schema<IUser> = new Schema(
