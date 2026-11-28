@@ -3,7 +3,7 @@ import { Session } from "../model/session.js";
 import dotenv from "dotenv";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import {createHash} from "crypto";
-import { redisClient } from "../index.js";
+import { redisClient } from "../config/redis.js";
 
 dotenv.config();
 
@@ -90,7 +90,7 @@ export const createSession = async (
   return session;
 };
 
-export const hashtoken = (token: string): string => {
+export function hashtoken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -120,16 +120,28 @@ interface RateLimitOptions {
   windowSeconds: number,
 };
 
-export const checkRateLimit = async({
+
+export const checkRateLimit = async ({
   key,
   limit,
   windowSeconds,
 }: RateLimitOptions): Promise<boolean> => {
-  const currentCount = await redisClient.incr(key);
+  const script = `
+    local currentCount = redis.call("INCR", KEYS[1])
 
-  if(currentCount === 1){
-    await redisClient.expire(key, windowSeconds);
-  }
+    if currentCount == 1 then
+      redis.call("EXPIRE", KEYS[1], ARGV[1])
+    end
+
+    return currentCount
+  `;
+
+  const currentCount = Number(
+    await redisClient.eval(script, {
+      keys: [key],
+      arguments: [String(windowSeconds)],
+    })
+  );
 
   return currentCount <= limit;
-}
+};

@@ -11,6 +11,11 @@ export interface IMessage extends Document{
   messageType: "text" | "image";
   seen: boolean;
   seenAt?: Date;
+  editedAt?: Date | null;
+  isDeletedForEveryone: boolean;
+  deletedAt?: Date | null;
+  deletedFor: Types.ObjectId[];
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,6 +49,24 @@ const schema = new Schema<IMessage>(
       type: Date,
       default: null,
     },
+    editedAt: {
+      type: Date,
+      default: null,
+    },
+    isDeletedForEveryone: {
+      type: Boolean,
+      default: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+    deletedFor: {
+      type: [{
+        type: Schema.Types.ObjectId,
+      }],
+      default: [],
+    }
   },
   {
     timestamps: true,

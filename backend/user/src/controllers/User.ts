@@ -1,6 +1,5 @@
 import type { Request, Response } from "express";
 import TryCatch from "../config/TryCatch.js";
-import { redisClient } from "../index.js";
 import { publishToQueue } from "../config/rabbitmq.js";
 import {User} from "../model/User.js";
 import { generateToken } from "../config/generateToken.js";
@@ -9,6 +8,7 @@ import { forgotPasswordSchema, loginUserSchema, registerUserSchema, resetPasswor
 import { checkRateLimit, comparePassword, createAccessToken, createRefreshToken, createSession, hashPassword, hashtoken, verifyRefreshToken } from "../utils/user.js";
 import { Session } from "../model/session.js";
 import { randomBytes, createHash } from "crypto";
+import { redisClient } from "../config/redis.js";
 
 export const registerUser = TryCatch(async(req: Request, res: Response) => {
   const { data, error } = registerUserSchema.safeParse(req.body);
@@ -101,7 +101,8 @@ export const refreshAccessToken = TryCatch(async (req: Request, res: Response) =
   if(!token){
     res.status(401).json({
       message: "Refresh token is required",
-    })
+    });
+    return;
   }
 
   let decoded: ReturnType<typeof verifyRefreshToken>;
@@ -132,7 +133,8 @@ export const refreshAccessToken = TryCatch(async (req: Request, res: Response) =
   if(session.refreshTokenHash !== hashtoken(token)){
     res.status(401).json({
       message: "Refresh token is no longer valid",
-    })
+    });
+    return;
   }
 
   const user = await User.findById(session.userId);
@@ -513,7 +515,7 @@ export const forgotPassword = TryCatch(async(req: Request, res: Response) => {
 
   const user = await User.findOne({email}).select("+passwordResetTokenHash").select("+passwordResetExpires");
 
-  const response = "No account exists with this mail id";
+  const response = "An email will be sent to your email if it is registered...";
 
   if(!user){
     res.status(200).json({
@@ -565,7 +567,7 @@ export const forgotPassword = TryCatch(async(req: Request, res: Response) => {
   await publishToQueue("send-otp", message);
 
   res.status(200).json({
-    message: "link to reset your password has been sent to your email",
+    message: response,
   });
 });
 

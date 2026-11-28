@@ -11,6 +11,7 @@ export const registerUserSchema = z.object({
   email: z
     .string()
     .trim()
+    .lowercase()
     .email({ message: "Please enter a valid email" })
     .max(100, { message: "Email must not exceed 100 characters" })
     .transform((email) => email.toLowerCase()),
@@ -39,6 +40,7 @@ export const loginUserSchema = z.object({
   email: z
     .string()
     .trim()
+    .lowercase()
     .email({ message: "Please enter a valid email" })
     .max(100, { message: "Email must not exceed 100 characters" })
     .transform((email) => email.toLowerCase()),
@@ -57,12 +59,13 @@ export const verifyEmailSchema = z.object({
   email: z
     .string()
     .trim()
+    .lowercase()
     .email({ message: "Please enter a valid email" })
     .transform((email) => email.toLowerCase()),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid email"}).max(100, {message: "email must be smaller than 100 characters"}),
+  email: z.string().lowercase().email({ message: "Please enter a valid email"}).max(100, {message: "email must be smaller than 100 characters"}),
 })
 
 export const resetPasswordSchema = z.object({
