@@ -398,3 +398,93 @@ export const deleteMessageForMe = TryCatch(async(req:           AuthenticatedReq
     messageId,
   });
 })
+
+export const deleteMessageForEveryone = TryCatch(async(req:AuthenticatedRequest, res) => {
+  const userId = req.user?._id;
+
+  const messageId = req.params.messageId;
+
+  if(!userId){
+    res.status(401).json({
+      message: "Unauthorized"
+    })
+    return;
+  }
+
+  if(typeof(messageId) !== "string" || Types.ObjectId.isValid(messageId)){
+    res.status(400).json({
+      message: "Invalid message Id",
+    })
+    return;
+  }
+
+  const message = await Messages.findById(messageId);
+
+  if(!message){
+    res.status(404).json({
+      message: "messge not found",
+    })
+    return;
+  }
+
+  const chat = await Chat.findOne({
+    _id: message.chatId,
+    users: userId,
+  });
+
+  if(!chat){
+    res.status(403).json({
+      message: "You are not a participant of this chat",
+    })
+    return;
+  }
+
+  if(message.sender !== userId){
+    res.status(403).json({
+      message: "You can only delete your own messages for everyone",
+    });
+    return;
+  }
+
+  if(message.isDeletedForEveryone){
+    res.status(400).json({
+      message: "Message is already deleted",
+    })
+    return;
+  }
+
+  const deletedMessage = await Messages.findOneAndUpdate({
+    _id: messageId,
+    sender: userId,
+    isDeletedForEveryone: { $ne: true },
+  }, {
+    $set: {
+      isDeletedForEveryone: true,
+      deletedAt: new Date(),
+      text: "",
+      image: null,
+    }
+  }, {
+    new : true,
+  })
+
+  if(!deletedMessage){
+    res.status(409).json({
+      message: "Message was already deleted",
+    })
+    return;
+  }
+
+  io.to(message.chatId.toString()).emit("messageDeleted", {
+    messageId: message._id,
+    chatId: message.chatId,
+    deletedBy: userId,
+    deletedType: "everyone",
+  });
+
+  res.status(200).json({
+    message: "Message deleted for everyone",
+    messageId,
+  })
+  return;
+})
