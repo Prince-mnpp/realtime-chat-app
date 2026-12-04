@@ -27,6 +27,24 @@ const schema = new Schema({
         type: Date,
         default: null,
     },
+    editedAt: {
+        type: Date,
+        default: null,
+    },
+    isDeletedForEveryone: {
+        type: Boolean,
+        default: false,
+    },
+    deletedAt: {
+        type: Date,
+        default: null,
+    },
+    deletedFor: {
+        type: [{
+                type: Schema.Types.ObjectId,
+            }],
+        default: [],
+    }
 }, {
     timestamps: true,
 });

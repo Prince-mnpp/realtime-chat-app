@@ -16,14 +16,25 @@ export interface Message {
   _id: string;
   chatId: string;
   sender: string;
+
   text?: string;
+
   image?: {
     url: string;
     publicId: string;
-  };
+  } | null;
+
   messageType: "text" | "image";
+
   seen: boolean;
   seenAt?: string;
+
+  editedAt?: string | null;
+
+  isDeletedForEveryone: boolean;
+  deletedAt?: string | null;
+  deletedFor: string[];
+
   createdAt: string;
 }
 
@@ -333,11 +344,32 @@ const ChatApp = () => {
       }
     });
 
+    socket?.on("messageDeleted", (data) => {
+      if(selectedUser === data.chatId){
+        setMessages((prev) => {
+          if(!prev) return null;
+
+          return prev.map((msg) => (
+            msg._id === data.messageId ? {
+              ...msg,
+              text: "",
+              image: undefined,
+              isDeletedForEveryOne: true,
+              deletedAt: new Date().toISOString(),
+            } : msg
+          ))
+        })
+      }
+    })
+
+    fetchChats();
+
     return () => {
       socket?.off("newMessage");
       socket?.off("messagesSeen");
       socket?.off("userTyping");
       socket?.off("userStoppedTyping");
+      socket?.off("messageDeleted");
     };
   }, [socket, selectedUser, setChats, loggedInUser?._id]);
 

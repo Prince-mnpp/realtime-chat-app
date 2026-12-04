@@ -336,10 +336,10 @@ export const getMessagesByChat = TryCatch(
 );
 
 
-export const deleteMessageForMe = TryCatch(async(req:           AuthenticatedRequest, res) => {
+export const deleteMessageForMe = TryCatch(async(req: AuthenticatedRequest, res) => {
     const messageId = req.params.messageId;
 
-  if (typeof messageId !== "string" || !Types.ObjectId.isValid           (messageId)) {
+  if (typeof messageId !== "string" || !Types.ObjectId.isValid(messageId)) {
     return res.status(400).json({
       message: "Invalid message ID",
     });
@@ -411,7 +411,7 @@ export const deleteMessageForEveryone = TryCatch(async(req:AuthenticatedRequest,
     return;
   }
 
-  if(typeof(messageId) !== "string" || Types.ObjectId.isValid(messageId)){
+  if(typeof(messageId) !== "string" || !Types.ObjectId.isValid(messageId)){
     res.status(400).json({
       message: "Invalid message Id",
     })

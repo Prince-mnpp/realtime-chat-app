@@ -10,8 +10,15 @@ export const chat_service = "http://localhost:5002";
 
 export interface User{
   _id: string,
-  name: string,
-  email: string,
+  name: string;
+  email: string;
+  mobileNumber?: string;
+  passwordHash?: string;
+  emailVerified: boolean;
+  registrationIp?: string;
+  lastLoginIp?: string;
+  passwordResetTokenHash?: string | undefined;
+  passwordResetExpires?: string | undefined;
 }
 
 export interface Chat{

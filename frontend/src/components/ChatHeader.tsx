@@ -71,7 +71,7 @@ const ChatHeader = ({
                         ></div>
                       </div>
                       <span className="text-blue-500 font-medium">
-                        typing...
+                        typing
                       </span>
                     </div>
                   ) : (

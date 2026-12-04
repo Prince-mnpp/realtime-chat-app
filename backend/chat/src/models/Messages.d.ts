@@ -10,6 +10,10 @@ export interface IMessage extends Document {
     messageType: "text" | "image";
     seen: boolean;
     seenAt?: Date;
+    editedAt?: Date | null;
+    isDeletedForEveryone: boolean;
+    deletedAt?: Date | null;
+    deletedFor: Types.ObjectId[];
     createdAt: Date;
     updatedAt: Date;
 }

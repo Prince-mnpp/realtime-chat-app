@@ -12,7 +12,7 @@ import { redisClient } from "../config/redis.js";
 
 export const registerUser = TryCatch(async(req: Request, res: Response) => {
   const { data, error } = registerUserSchema.safeParse(req.body);
-0
+
   if (error) {
     res.status(400).json({
       message: error.issues[0]?.message ?? "Invalid input",
@@ -371,11 +371,12 @@ if (!ipAllowed || !emailAllowed) {
     res.status(200).json({
       message: "Login successful",
       user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        emailVerified: user.emailVerified,
-      },
+      id: user._id.toString,
+      name: user.name,
+      email: user.email,
+      mobileNumber: user.mobileNumber,
+      emailVerified: user.emailVerified,
+    },
     });
   }
 );

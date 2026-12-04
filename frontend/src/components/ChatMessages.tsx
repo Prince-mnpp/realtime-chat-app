@@ -20,15 +20,15 @@ const ChatMessages = ({
   //   seen feature
   const uniqueMessages = useMemo(() => {
     if (!messages) return [];
-    const seen = new Set();
+    const seen = new Set(); // a set is created to store only unique message
     return messages.filter((message) => {
       if (seen.has(message._id)) {
         return false;
       }
-      seen.add(message._id);
+      seen.add(message._id); // filter is used to add only those ele for which the callback returns true. so at the end uniqueMessages only contains unique messages...
       return true;
     });
-  }, [messages]);
+  }, [messages]); // useMemo only runs again if dependency array changes.
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -48,35 +48,38 @@ const ChatMessages = ({
 
               return (
                 <div
-                  className={`flex flex-col gap-1 mt-2 ${
-                    isSentByMe ? "items-end" : "items-start"
-                  }`}
+                  className={`flex flex-col gap-1 mt-2 ${isSentByMe ? "items-end" : "items-start"
+                    }`}
                   key={uniqueKey}
                 >
                   <div
-                    className={`rounded-lg p-3 max-w-sm ${
-                      isSentByMe
+                    className={`rounded-lg p-3 max-w-sm ${isSentByMe
                         ? "bg-blue-600 text-white"
                         : "bg-gray-700 text-white"
-                    }`}
+                      }`}
                   >
-                    {e.messageType === "image" && e.image && (
-                      <div className="relative group">
-                        <img
-                          src={e.image.url}
-                          alt="shared image"
-                          className="max-w-full h-auto rounded-lg"
-                        />
-                      </div>
-                    )}
+                    {e.isDeletedForEveryone ? (
+                      <p className="italic text-gray-300">
+                        This message was deleted.
+                      </p>
+                    ) : (
+                      <>
+                        {e.messageType === "image" && e.image && (
+                          <img
+                            src={e.image.url}
+                            alt="shared image"
+                            className="max-w-full h-auto rounded-lg"
+                          />
+                        )}
 
-                    {e.text && <p className="mt-1">{e.text}</p>}
+                        {e.text && <p className="mt-1">{e.text}</p>}
+                      </>
+                    )}
                   </div>
 
                   <div
-                    className={`flex items-center gap-1 text-xs text-gray-400 ${
-                      isSentByMe ? "pr-2 flex-row-reverse" : "pl-2"
-                    }`}
+                    className={`flex items-center gap-1 text-xs text-gray-400 ${isSentByMe ? "pr-2 flex-row-reverse" : "pl-2"
+                      }`}
                   >
                     <span>{moment(e.createdAt).format("hh:mm A . MMM D")}</span>
 

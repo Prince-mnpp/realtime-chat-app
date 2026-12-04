@@ -3,6 +3,7 @@ import TryCatch from "../config/TryCatch.js";
 import { Chat } from "../models/Chat.js";
 import { Messages } from "../models/Messages.js";
 import { getRecieverSocketId, io } from "../config/socket.js";
+import { Types } from "mongoose";
 export const createNewChat = TryCatch(async (req, res) => {
     const userId = req.user?._id;
     const { otherUserId } = req.body;
@@ -175,79 +176,209 @@ export const sendMessage = TryCatch(async (req, res) => {
     });
 });
 export const getMessagesByChat = TryCatch(async (req, res) => {
-    const userId = req.user?._id;
+    const userId = req.user?._id?.toString();
     const { chatId } = req.params;
     if (!userId) {
-        res.status(401).json({
+        return res.status(401).json({
             message: "Unauthorized",
         });
-        return;
     }
-    if (!chatId) {
-        res.status(400).json({
-            message: "ChatId Required",
+    // Validate chat ID
+    if (typeof (chatId) !== "string" || !Types.ObjectId.isValid(chatId)) {
+        return res.status(400).json({
+            message: "Invalid chat ID",
         });
-        return;
     }
+    // Find chat
     const chat = await Chat.findById(chatId);
     if (!chat) {
-        res.status(404).json({
+        return res.status(404).json({
             message: "Chat not found",
+        });
+    }
+    // Check membership
+    const isUserInChat = chat.users.some((chatUserId) => chatUserId === userId);
+    if (!isUserInChat) {
+        return res.status(403).json({
+            message: "You are not a participant of this chat",
+        });
+    }
+    // Only visible incoming messages should be marked as seen
+    const visibleIncomingMessages = {
+        chatId,
+        sender: { $ne: userId },
+        seen: false,
+        isDeletedForEveryone: { $ne: true },
+        deletedFor: { $ne: userId },
+    };
+    const messagesToMarkSeen = await Messages.find(visibleIncomingMessages).select("_id");
+    await Messages.updateMany(visibleIncomingMessages, {
+        $set: {
+            seen: true,
+            seenAt: new Date(),
+        },
+    });
+    // Fetch messages visible to this user
+    const messages = await Messages.find({
+        chatId,
+        isDeletedForEveryone: { $ne: true },
+        deletedFor: { $ne: userId },
+    }).sort({ createdAt: 1 });
+    // Find the other participant
+    const otherUserId = chat.users.find((id) => id !== userId);
+    let otherUser = {
+        _id: otherUserId,
+        name: "Unknown User",
+    };
+    if (otherUserId) {
+        try {
+            const { data } = await axios.get(`${process.env.USER_SERVICE}/api/v1/user/${otherUserId}`);
+            otherUser = data;
+        }
+        catch (error) {
+            console.log("Failed to fetch other user:", error);
+        }
+    }
+    // Notify the other participant that messages were seen
+    if (messagesToMarkSeen.length > 0 && otherUserId) {
+        const otherUserSocketId = getRecieverSocketId(otherUserId);
+        if (otherUserSocketId) {
+            io.to(otherUserSocketId).emit("messagesSeen", {
+                chatId,
+                seenBy: userId,
+                messageIds: messagesToMarkSeen.map((msg) => msg._id),
+            });
+        }
+    }
+    return res.json({
+        messages,
+        user: otherUser,
+    });
+});
+export const deleteMessageForMe = TryCatch(async (req, res) => {
+    const messageId = req.params.messageId;
+    if (typeof messageId !== "string" || !Types.ObjectId.isValid(messageId)) {
+        return res.status(400).json({
+            message: "Invalid message ID",
+        });
+    }
+    const userId = req.user?._id;
+    if (!userId) {
+        res.status(401).json({
+            message: "Unauthorized user"
         });
         return;
     }
-    const isUserInChat = chat.users.some((chatUserId) => chatUserId.toString() === userId.toString());
-    if (!isUserInChat) {
+    const message = await Messages.findById(messageId);
+    if (!message) {
+        res.status(404).json({
+            message: "Message not found",
+        });
+        return;
+    }
+    const chat = await Chat.findOne({
+        _id: message.chatId,
+        users: userId,
+    });
+    if (!chat) {
         res.status(403).json({
             message: "You are not a participant of this chat",
         });
         return;
     }
-    const messagesToMarkSeen = await Messages.find({
-        chatId: chatId,
-        sender: { $ne: userId },
-        seen: false,
-    });
-    await Messages.updateMany({
-        chatId: chatId,
-        sender: { $ne: userId },
-        seen: false,
+    if (message.isDeletedForEveryone) {
+        res.status(400).json({
+            message: "This msg is already deleted",
+        });
+        return;
+    }
+    await Messages.updateOne({
+        _id: messageId,
     }, {
-        seen: true,
-        seenAt: new Date(),
+        $addToSet: {
+            deletedFor: userId,
+        }
     });
-    const messages = await Messages.find({ chatId }).sort({ createdAt: 1 });
-    const otherUserId = chat.users.find((id) => id.toString() !== userId.toString());
-    try {
-        const { data } = await axios.get(`${process.env.USER_SERVICE}/api/v1/user/${otherUserId}`);
-        if (!otherUserId) {
-            res.status(400).json({
-                message: "No other user",
-            });
-            return;
-        }
-        //socket work
-        if (messagesToMarkSeen.length > 0) {
-            const otherUserSocketId = getRecieverSocketId(otherUserId.toString());
-            if (otherUserSocketId) {
-                io.to(otherUserSocketId).emit("messagesSeen", {
-                    chatId: chatId,
-                    seenBy: userId,
-                    messageIds: messagesToMarkSeen.map((msg) => msg._id),
-                });
-            }
-        }
-        res.json({
-            messages,
-            user: data,
+    return res.status(200).json({
+        success: true,
+        message: "Message deleted Successfully",
+        messageId,
+    });
+});
+export const deleteMessageForEveryone = TryCatch(async (req, res) => {
+    const userId = req.user?._id;
+    const messageId = req.params.messageId;
+    if (!userId) {
+        res.status(401).json({
+            message: "Unauthorized"
         });
+        return;
     }
-    catch (error) {
-        console.log(error);
-        res.json({
-            messages,
-            user: { _id: otherUserId, name: "Unknown User" },
+    if (typeof (messageId) !== "string" || !Types.ObjectId.isValid(messageId)) {
+        res.status(400).json({
+            message: "Invalid message Id",
         });
+        return;
     }
+    const message = await Messages.findById(messageId);
+    if (!message) {
+        res.status(404).json({
+            message: "messge not found",
+        });
+        return;
+    }
+    const chat = await Chat.findOne({
+        _id: message.chatId,
+        users: userId,
+    });
+    if (!chat) {
+        res.status(403).json({
+            message: "You are not a participant of this chat",
+        });
+        return;
+    }
+    if (message.sender !== userId) {
+        res.status(403).json({
+            message: "You can only delete your own messages for everyone",
+        });
+        return;
+    }
+    if (message.isDeletedForEveryone) {
+        res.status(400).json({
+            message: "Message is already deleted",
+        });
+        return;
+    }
+    const deletedMessage = await Messages.findOneAndUpdate({
+        _id: messageId,
+        sender: userId,
+        isDeletedForEveryone: { $ne: true },
+    }, {
+        $set: {
+            isDeletedForEveryone: true,
+            deletedAt: new Date(),
+            text: "",
+            image: null,
+        }
+    }, {
+        new: true,
+    });
+    if (!deletedMessage) {
+        res.status(409).json({
+            message: "Message was already deleted",
+        });
+        return;
+    }
+    io.to(message.chatId.toString()).emit("messageDeleted", {
+        messageId: message._id,
+        chatId: message.chatId,
+        deletedBy: userId,
+        deletedType: "everyone",
+    });
+    res.status(200).json({
+        message: "Message deleted for everyone",
+        messageId,
+    });
+    return;
 });
 //# sourceMappingURL=chat.js.map
